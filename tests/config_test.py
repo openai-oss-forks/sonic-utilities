@@ -1106,6 +1106,34 @@ class TestBMPConfig(object):
         assert result.exit_code == 0
 
 
+@pytest.fixture
+def no_db_migrator(monkeypatch, tmp_path):
+    # These command transcripts describe systems without the optional tool.
+    monkeypatch.setattr(config, "DB_MIGRATOR_PATH", str(tmp_path / "absent"))
+
+
+@pytest.mark.parametrize("state", ["missing", "not_executable", "executable"])
+@pytest.mark.parametrize("namespace", [None, "asic0"])
+def test_optional_db_migrator(monkeypatch, tmp_path, state, namespace):
+    tool = tmp_path / "db_migrator.py"
+    if state != "missing":
+        tool.write_text("# test fixture")
+        tool.chmod(0o755 if state == "executable" else 0o644)
+    monkeypatch.setattr(config, "DB_MIGRATOR_PATH", str(tool))
+    with mock.patch.object(config.clicommon, "run_command") as run:
+        if namespace is None:
+            config.migrate_db_to_lastest()
+        else:
+            config.migrate_db_to_lastest(namespace)
+        if state == "executable":
+            args = [str(tool), "-o", "migrate"]
+            if namespace is not None:
+                args.extend(["-n", namespace])
+            run.assert_called_once_with(args, display_cmd=True)
+        else:
+            run.assert_not_called()
+
+
 class TestConfigReloadMasic(object):
     @classmethod
     def setup_class(cls):
@@ -1125,6 +1153,7 @@ class TestConfigReloadMasic(object):
         with open(path, 'w') as f:
             f.write(json.dumps(content))
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_config_reload_onefile_masic(self):
         def read_json_file_side_effect(filename):
             return {
@@ -1206,6 +1235,7 @@ class TestConfigReloadMasic(object):
             assert "\n".join([li.rstrip() for li in result.output.split('\n')]) == \
                 reload_config_masic_onefile_output.format(config.SYSTEM_RELOAD_LOCK)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_config_reload_onefile_gen_sysinfo_masic(self):
         def read_json_file_side_effect(filename):
             return {
@@ -1305,6 +1335,7 @@ class TestConfigReloadMasic(object):
             assert result.exit_code != 0
             assert "Input file all_config_db.json must contain all asics config" in result.output
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_config_reload_multiple_files(self):
         dummy_cfg_file = os.path.join(os.sep, "tmp", "config.json")
         dummy_cfg_file_asic0 = os.path.join(os.sep, "tmp", "config0.json")
@@ -1335,6 +1366,7 @@ class TestConfigReloadMasic(object):
             assert "\n".join([li.rstrip() for li in result.output.split('\n')]) == \
                 RELOAD_MASIC_CONFIG_DB_OUTPUT.format(config.SYSTEM_RELOAD_LOCK)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_config_reload_multiple_files_with_spaces(self):
         dummy_cfg_file = os.path.join(os.sep, "tmp", "config.json")
         dummy_cfg_file_asic0 = os.path.join(os.sep, "tmp", "config0.json")
@@ -1442,6 +1474,7 @@ class TestLoadMinigraph(object):
             }
         }
 
+    @pytest.mark.usefixtures("no_db_migrator")
     @mock.patch('sonic_py_common.device_info.get_paths_to_platform_and_hwsku_dirs', mock.MagicMock(return_value=("dummy_path", None)))
     @mock.patch('config.main.subprocess.check_call')
     def test_load_minigraph(self, mock_check_call, get_cmd_module, setup_single_broadcom_asic):
@@ -1483,6 +1516,7 @@ class TestLoadMinigraph(object):
             finally:
                 flock.release_flock(fd)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     @mock.patch('sonic_py_common.device_info.get_paths_to_platform_and_hwsku_dirs',
                 mock.MagicMock(return_value=("dummy_path", None)))
     def test_load_minigraph_bypass_lock(self, get_cmd_module, setup_single_broadcom_asic):
@@ -1508,6 +1542,7 @@ class TestLoadMinigraph(object):
             finally:
                 flock.release_flock(fd)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     @mock.patch('sonic_py_common.device_info.get_paths_to_platform_and_hwsku_dirs', mock.MagicMock(return_value=(load_minigraph_platform_path, None)))
     def test_load_minigraph_platform_plugin(self, get_cmd_module, setup_single_broadcom_asic):
         with mock.patch("utilities_common.cli.run_command", mock.MagicMock(side_effect=mock_run_command_side_effect)) as mock_run_command:
@@ -1848,6 +1883,7 @@ class TestReloadConfig(object):
             traceback.print_tb(result.exc_info[2])
             assert result.exit_code == 0
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_reload_config(self, get_cmd_module, setup_single_broadcom_asic):
         self.add_sysinfo_to_cfg_file()
         with mock.patch(
@@ -1894,6 +1930,7 @@ class TestReloadConfig(object):
             finally:
                 flock.release_flock(fd)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_reload_config_bypass_lock(self, get_cmd_module, setup_single_broadcom_asic):
         self.add_sysinfo_to_cfg_file()
         with mock.patch(
@@ -1920,6 +1957,7 @@ class TestReloadConfig(object):
             finally:
                 flock.release_flock(fd)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_config_reload_disabled_service(self, get_cmd_module, setup_single_broadcom_asic):
         self.add_sysinfo_to_cfg_file()
         with mock.patch(
@@ -1941,6 +1979,7 @@ class TestReloadConfig(object):
             assert "\n".join([line.rstrip() for line in result.output.split('\n')]) == \
                 reload_config_with_disabled_service_output.format(config.SYSTEM_RELOAD_LOCK)
 
+    @pytest.mark.usefixtures("no_db_migrator")
     def test_reload_yang_config(self, get_cmd_module,
                                         setup_single_broadcom_asic):
         with mock.patch(
