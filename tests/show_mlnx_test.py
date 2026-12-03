@@ -1,8 +1,29 @@
 import sys
 import click
 import pytest
+import config.plugins.mlnx as config_mlnx
 import show.plugins.mlnx as show
 from unittest.mock import call, patch, mock_open, MagicMock
+
+
+@pytest.mark.parametrize('version, enabled', [
+    pytest.param({'asic_type': 'mellanox'}, True, id='mellanox'),
+    pytest.param({'asic_type': 'broadcom'}, False, id='other'),
+    pytest.param({}, False, id='empty'),
+    pytest.param(None, False, id='missing'),
+])
+@pytest.mark.parametrize('plugin', [
+    pytest.param(show, id='show'),
+    pytest.param(config_mlnx, id='config'),
+])
+def test_register_platform_command(monkeypatch, plugin, version, enabled):
+    monkeypatch.setattr(plugin.device_info, 'get_sonic_version_info', lambda: version)
+    platform = click.Group('platform')
+    cli = click.Group('show', commands={'platform': platform})
+
+    plugin.register(cli)
+
+    assert platform.commands == ({'mlnx': plugin.mlnx} if enabled else {})
 
 
 class TestShowMlnx(object):

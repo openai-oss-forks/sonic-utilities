@@ -27,6 +27,14 @@ sys.path.insert(0, scripts_path)
 def get_sonic_version_info_mlnx():
     return {'asic_type': 'mellanox'}
 
+
+@pytest.fixture(autouse=True)
+def mock_migrator_version(monkeypatch):
+    # DBMigrator needs an ASIC even when a test runs on its own.
+    # Restore the real lookup before another test loads platform plugins.
+    monkeypatch.setattr(device_info, 'get_sonic_version_info', get_sonic_version_info_mlnx)
+
+
 def version_greater_than(v1, v2):
     # Return True when v1 is later than v2. Otherwise return False.
     if 'master' in v1:
@@ -179,7 +187,6 @@ class TestMellanoxBufferMigrator(object):
     def test_mellanox_buffer_migrator_negative_cold_reboot(self, scenario):
         db_before_migrate = scenario + '-input'
         db_after_migrate = scenario + '-expected'
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         db = self.mock_dedicated_config_db(db_before_migrate)
         import db_migrator
         dbmgtr = db_migrator.DBMigrator(None)
@@ -208,7 +215,6 @@ class TestMellanoxBufferMigrator(object):
                              ])
     @pytest.mark.parametrize('topo', ['t0', 't1'])
     def test_mellanox_buffer_migrator_for_cold_reboot(self, sku_version, topo):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         sku, start_version = sku_version
         version = start_version
         start_index = self.version_list.index(start_version)
@@ -262,14 +268,12 @@ class TestMellanoxBufferMigrator(object):
                              ])
     @pytest.mark.parametrize('topo', ['t0', 't1'])
     def test_mellanox_buffer_migrator_for_warm_reboot(self, sku, topo):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         # Eventually, the config db should be migrated to the latest version
         expected_db_name = self.make_db_name_by_sku_topo_version(sku, topo, self.warm_reboot_to_version)
         input_db_name = self.make_db_name_by_sku_topo_version(sku, topo, self.warm_reboot_from_version)
         self.mellanox_buffer_migrator_warm_reboot_runner(input_db_name, input_db_name, expected_db_name, expected_db_name, True)
 
     def test_mellanox_buffer_migrator_negative_nondefault_for_warm_reboot(self):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         expected_config_db = 'non-default-config-expected'
         expected_appl_db = 'non-default-expected'
         input_config_db = 'non-default-config-input'
@@ -281,7 +285,6 @@ class TestMellanoxBufferMigrator(object):
         mlnx_flush_new_buffer_configuration is reached from the warm reboot path as well,
         verify the explicit buffer_model=dynamic is preserved there too
         """
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         expected_config_db = 'non-default-config-dynamic-acs-expected'
         expected_appl_db = 'non-default-expected'
         input_config_db = 'non-default-config-dynamic-acs-input'
@@ -295,7 +298,6 @@ class TestMellanoxBufferMigrator(object):
     @pytest.mark.parametrize('buffer_model', ['traditional', 'dynamic'])
     @pytest.mark.parametrize('ingress_pools', ['double-pools', 'single-pool'])
     def test_mellanox_buffer_reclaiming(self, buffer_model, ingress_pools):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         db_before_migrate = 'reclaiming-buffer-' + buffer_model + '-' + ingress_pools + '-input'
         db_after_migrate = 'reclaiming-buffer-' + buffer_model + '-' + ingress_pools + '-expected'
 
@@ -310,7 +312,6 @@ class TestMellanoxBufferMigrator(object):
         self.check_config_db(dbmgtr.configDB, expected_db.cfgdb, tables_to_verify)
 
     def test_mellanox_buffer_reclaiming_warm_reboot(self):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         input_db_name = 'reclaiming-buffer-warmreboot-input'
         expected_db_name = 'reclaiming-buffer-warmreboot-expected'
         self.mellanox_buffer_migrator_warm_reboot_runner(input_db_name, input_db_name, expected_db_name,expected_db_name, True)
@@ -499,8 +500,6 @@ class TestMoveLoggerTablesInWarmUpgrade(object):
         return loglevel_db
 
     def test_move_logger_tables_in_warm_upgrade(self):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
-
         dbconnector.dedicated_dbs['CONFIG_DB'] = os.path.join(mock_db_path, 'config_db', 'logger_tables_input')
         dbconnector.dedicated_dbs['LOGLEVEL_DB'] = os.path.join(mock_db_path, 'loglevel_db', 'logger_tables_input')
         dbconnector.dedicated_dbs['STATE_DB'] = os.path.join(mock_db_path, 'state_db')
@@ -527,7 +526,6 @@ class TestFastRebootTableModification(object):
         dbconnector.dedicated_dbs['STATE_DB'] = os.path.join(mock_db_path, 'state_db')
 
     def test_rename_fast_reboot_table_check_enable(self):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         dbconnector.dedicated_dbs['STATE_DB'] = os.path.join(mock_db_path, 'state_db', 'fast_reboot_input')
         dbconnector.dedicated_dbs['CONFIG_DB'] = os.path.join(mock_db_path, 'config_db', 'empty-config-input')
 
@@ -546,7 +544,6 @@ class TestFastRebootTableModification(object):
         assert not diff
 
     def test_ignore_rename_fast_reboot_table(self):
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         dbconnector.dedicated_dbs['STATE_DB'] = os.path.join(mock_db_path, 'state_db', 'fast_reboot_upgrade_from_202205')
         dbconnector.dedicated_dbs['CONFIG_DB'] = os.path.join(mock_db_path, 'config_db', 'empty-config-input')
 
@@ -699,7 +696,6 @@ class TestFastUpgrade_to_4_0_3(object):
     def test_fast_reboot_upgrade_to_4_0_3(self):
         db_before_migrate = 'cross_branch_upgrade_to_4_0_3_input'
         db_after_migrate = 'cross_branch_upgrade_to_4_0_3_expected'
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         db = self.mock_dedicated_config_db(db_before_migrate)
         import db_migrator
         dbmgtr = db_migrator.DBMigrator(None)
@@ -1157,7 +1153,6 @@ class TestIPinIPTunnelEcnModeMigrator(object):
         dbconnector.dedicated_dbs['APPL_DB'] = os.path.join(mock_db_path, 'appl_db', 'tunnel_table_ecn_mode_input')
         dbconnector.dedicated_dbs['STATE_DB'] = os.path.join(mock_db_path, 'state_db', 'tunnel_table_ecn_mode_input')
 
-        device_info.get_sonic_version_info = get_sonic_version_info_mlnx
         import db_migrator
         dbmgtr = db_migrator.DBMigrator(None)
         dbmgtr.migrate_ipinip_tunnel_ecn_mode_mellanox()
