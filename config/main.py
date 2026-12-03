@@ -99,6 +99,7 @@ CONTEXT_SETTINGS = dict(help_option_names=['-h', '--help', '-?'])
 
 SONIC_GENERATED_SERVICE_PATH = '/etc/sonic/generated_services.conf'
 SONIC_CFGGEN_PATH = '/usr/local/bin/sonic-cfggen'
+DB_MIGRATOR_PATH = '/usr/local/bin/db_migrator.py'
 VLAN_SUB_INTERFACE_SEPARATOR = '.'
 ASIC_CONF_FILENAME = 'asic.conf'
 DEFAULT_CONFIG_DB_FILE = '/etc/sonic/config_db.json'
@@ -1833,7 +1834,7 @@ def delete_bgp_peer_table():
 
 def migrate_db_to_lastest(namespace=DEFAULT_NAMESPACE):
     # Migrate DB contents to latest version
-    db_migrator = '/usr/local/bin/db_migrator.py'
+    db_migrator = DB_MIGRATOR_PATH
     if os.path.isfile(db_migrator) and os.access(db_migrator, os.X_OK):
         if namespace is DEFAULT_NAMESPACE:
             command = [db_migrator, '-o', 'migrate']
@@ -2725,7 +2726,7 @@ def load_minigraph(db, no_service_restart, traffic_shift_away, override_config, 
             clicommon.run_command(['pfcwd', 'start_default'], display_cmd=True)
 
     # Write latest db version string into db
-    db_migrator = '/usr/local/bin/db_migrator.py'
+    db_migrator = DB_MIGRATOR_PATH
     if os.path.isfile(db_migrator) and os.access(db_migrator, os.X_OK):
         for namespace in namespace_list:
             if namespace is DEFAULT_NAMESPACE:
